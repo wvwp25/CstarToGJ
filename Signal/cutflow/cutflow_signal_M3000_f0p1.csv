@@ -1,0 +1,14 @@
+step,selection,events,relative_efficiency_percent,cumulative_efficiency_percent,weighted_yield,relative_weighted_percent,cumulative_weighted_percent
+0,"Total generated",50000,100,100,0.52459,100,100
+1,"NanoAOD object availability",48807,97.614,97.614,0.512073,97.614,97.614
+2,"Photon pT >= 240 GeV",47431,97.1807,94.862,0.497637,97.1807,94.862
+3,"Photon |eta| < 1.4442",42766,90.1647,85.532,0.448692,90.1647,85.532
+4,"Medium photon ID",33927,79.3317,67.854,0.355955,79.3317,67.854
+5,"Photon electron veto",32929,97.0584,65.858,0.345484,97.0584,65.858
+6,"Corrected jet pT >= 170 GeV",32929,100,65.858,0.345484,100,65.858
+7,"Jet |eta| < 2.4",32929,100,65.858,0.345484,100,65.858
+8,"Tight jet ID",32816,99.6568,65.632,0.344299,99.6568,65.632
+9,"DeepJet CvB >= 0.340",29090,88.6458,58.18,0.305206,88.6458,58.18
+10,"DeepJet CvL >= 0.085",22540,77.4837,45.08,0.236485,77.4837,45.08
+11,"Photon-jet DeltaR > 0.4",22428,99.5031,44.856,0.23531,99.5031,44.856
+12,"Final selected (nominal scale factors)",22428,100,44.856,0.195813,83.2151,37.327

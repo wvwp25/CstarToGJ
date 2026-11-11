@@ -3,8 +3,8 @@
 
 The production analysis source and ROOT outputs are never modified.  This tool
 creates a temporary instrumented copy of CstarToGJ_analysis.C, runs that copy on
-the requested EOS NanoAOD samples, and writes per-sample CSV files plus one
-Markdown report.  By default it processes the representative M1800, f=1.0
+the requested EOS NanoAOD samples, and writes thesis-ready CSV and LaTeX files.
+By default it processes the representative M1800, f=1.0
 sample; pass --all to process every configured mass and coupling.
 """
 
@@ -22,7 +22,8 @@ import tempfile
 from pathlib import Path
 
 
-BASE = Path(__file__).resolve().parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+BASE = SCRIPT_DIR.parent
 DEFAULT_SIGNAL_BASE = Path("/eos/user/h/hsiaoche/Signal")
 SAMPLE = re.compile(r"CstarToGJ_M(?P<mass>\d+)_(?P<coupling>f\d+p\d+)_13TeV_NANOAOD")
 
@@ -33,15 +34,15 @@ DECLARATIONS = r'''
     const char *cutLabels[nCutStages] = {
         "Total generated",
         "NanoAOD object availability",
-        "Generated c*",
-        "Generated c* to c + gamma",
-        "Gen charm to gen-jet match (DeltaR < 0.2)",
-        "Medium photon ID plus electron veto",
-        "Photon pT > 240 GeV and |eta| < 1.4442",
-        "Corrected jet pT > 170 GeV",
+        "Photon pT >= 240 GeV",
+        "Photon |eta| < 1.4442",
+        "Medium photon ID",
+        "Photon electron veto",
+        "Corrected jet pT >= 170 GeV",
         "Jet |eta| < 2.4",
         "Tight jet ID",
-        "Medium DeepJet charm tag",
+        "DeepJet CvB >= 0.340",
+        "DeepJet CvL >= 0.085",
         "Photon-jet DeltaR > 0.4",
         "Final selected (nominal scale factors)"
     };
@@ -51,22 +52,24 @@ DECLARATIONS = r'''
 
 
 PHOTON_COUNTERS = r'''
+        bool cutPassPhotonPt = false;
+        bool cutPassPhotonEta = false;
         bool cutPassPhotonID = false;
-        bool cutPassPhotonKinematics = false;
+        bool cutPassPhotonVeto = false;
         for (UInt_t cutPhoton = 0; cutPhoton < nPhoton; ++cutPhoton) {
-            const bool passID = Photon_cutBased[cutPhoton] >= 2 &&
-                                Photon_electronVeto[cutPhoton] == 1;
-            if (passID) cutPassPhotonID = true;
-            if (passID && Photon_pt[cutPhoton] >= 240.0 &&
-                std::fabs(Photon_eta[cutPhoton]) < 1.4442)
-                cutPassPhotonKinematics = true;
+            const bool passPt = Photon_pt[cutPhoton] >= 240.0;
+            const bool passEta = passPt && std::fabs(Photon_eta[cutPhoton]) < 1.4442;
+            const bool passID = passEta && Photon_cutBased[cutPhoton] >= 2;
+            const bool passVeto = passID && Photon_electronVeto[cutPhoton] == 1;
+            cutPassPhotonPt = cutPassPhotonPt || passPt;
+            cutPassPhotonEta = cutPassPhotonEta || passEta;
+            cutPassPhotonID = cutPassPhotonID || passID;
+            cutPassPhotonVeto = cutPassPhotonVeto || passVeto;
         }
-        if (cutPassPhotonID) {
-            ++cutCount[5]; cutWeighted[5] += weight_raw;
-        }
-        if (cutPassPhotonKinematics) {
-            ++cutCount[6]; cutWeighted[6] += weight_raw;
-        }
+        if (cutPassPhotonPt) { ++cutCount[2]; cutWeighted[2] += weight_raw; }
+        if (cutPassPhotonEta) { ++cutCount[3]; cutWeighted[3] += weight_raw; }
+        if (cutPassPhotonID) { ++cutCount[4]; cutWeighted[4] += weight_raw; }
+        if (cutPassPhotonVeto) { ++cutCount[5]; cutWeighted[5] += weight_raw; }
 '''
 
 
@@ -74,7 +77,8 @@ JET_DECLARATIONS = r'''
         bool cutPassJetPt = false;
         bool cutPassJetEta = false;
         bool cutPassJetID = false;
-        bool cutPassCTag = false;
+        bool cutPassCvB = false;
+        bool cutPassCvL = false;
         bool cutPassDeltaR = false;
 '''
 
@@ -83,44 +87,53 @@ JET_TESTS = r'''
             const bool cutThisJetPt = ptNom >= 170.0;
             const bool cutThisJetEta = cutThisJetPt && std::fabs(Jet_eta[i]) < 2.4;
             const bool cutThisJetID = cutThisJetEta && Jet_jetId[i] >= 6;
-            const bool cutThisJetCTag = cutThisJetID &&
-                Jet_btagDeepFlavCvB[i] >= 0.340 &&
+            const bool cutThisJetCvB = cutThisJetID &&
+                Jet_btagDeepFlavCvB[i] >= 0.340;
+            const bool cutThisJetCvL = cutThisJetCvB &&
                 Jet_btagDeepFlavCvL[i] >= 0.085;
             TLorentzVector cutJetRaw, cutJetNom;
             cutJetRaw.SetPtEtaPhiM(Jet_pt[i], Jet_eta[i], Jet_phi[i], Jet_mass[i]);
             cutJetNom.SetPtEtaPhiM(ptNom, Jet_eta[i], Jet_phi[i], massNom);
-            const bool cutThisJetDeltaR = cutThisJetCTag &&
+            const bool cutThisJetDeltaR = cutThisJetCvL &&
                 g_nom.DeltaR(cutJetRaw) > 0.4 &&
                 g_nom.DeltaR(cutJetNom) > 0.4;
             cutPassJetPt = cutPassJetPt || cutThisJetPt;
             cutPassJetEta = cutPassJetEta || cutThisJetEta;
             cutPassJetID = cutPassJetID || cutThisJetID;
-            cutPassCTag = cutPassCTag || cutThisJetCTag;
+            cutPassCvB = cutPassCvB || cutThisJetCvB;
+            cutPassCvL = cutPassCvL || cutThisJetCvL;
             cutPassDeltaR = cutPassDeltaR || cutThisJetDeltaR;
 '''
 
 
 JET_COUNTERS = r'''
-        if (cutPassJetPt) { ++cutCount[7]; cutWeighted[7] += weight_raw; }
-        if (cutPassJetEta) { ++cutCount[8]; cutWeighted[8] += weight_raw; }
-        if (cutPassJetID) { ++cutCount[9]; cutWeighted[9] += weight_raw; }
-        if (cutPassCTag) { ++cutCount[10]; cutWeighted[10] += weight_raw; }
+        if (cutPassJetPt) { ++cutCount[6]; cutWeighted[6] += weight_raw; }
+        if (cutPassJetEta) { ++cutCount[7]; cutWeighted[7] += weight_raw; }
+        if (cutPassJetID) { ++cutCount[8]; cutWeighted[8] += weight_raw; }
+        if (cutPassCvB) { ++cutCount[9]; cutWeighted[9] += weight_raw; }
+        if (cutPassCvL) { ++cutCount[10]; cutWeighted[10] += weight_raw; }
         if (cutPassDeltaR) { ++cutCount[11]; cutWeighted[11] += weight_raw; }
 '''
 
 
 WRITE_COUNTERS = r'''
     std::ofstream cutflowOut(artifactPath("cutflow.csv").Data());
-    cutflowOut << "stage,events,weighted_yield,cumulative_raw_percent,"
-                  "cumulative_weighted_percent\n";
+    cutflowOut << "step,selection,events,relative_efficiency_percent,"
+                  "cumulative_efficiency_percent,weighted_yield,"
+                  "relative_weighted_percent,cumulative_weighted_percent\n";
     for (int cut = 0; cut < nCutStages; ++cut) {
         const double rawEfficiency = cutCount[0] > 0
             ? 100.0 * cutCount[cut] / cutCount[0] : 0.0;
         const double weightedEfficiency = cutWeighted[0] != 0.0
             ? 100.0 * cutWeighted[cut] / cutWeighted[0] : 0.0;
-        cutflowOut << '"' << cutLabels[cut] << '"' << ","
-                   << cutCount[cut] << "," << cutWeighted[cut] << ","
-                   << rawEfficiency << "," << weightedEfficiency << "\n";
+        const double relativeRaw = cut == 0 ? 100.0 :
+            (cutCount[cut - 1] > 0 ? 100.0 * cutCount[cut] / cutCount[cut - 1] : 0.0);
+        const double relativeWeighted = cut == 0 ? 100.0 :
+            (cutWeighted[cut - 1] != 0.0 ? 100.0 * cutWeighted[cut] / cutWeighted[cut - 1] : 0.0);
+        cutflowOut << cut << ",\"" << cutLabels[cut] << "\"," << cutCount[cut]
+                   << "," << relativeRaw << "," << rawEfficiency << ","
+                   << cutWeighted[cut] << "," << relativeWeighted << ","
+                   << weightedEfficiency << "\n";
     }
     cutflowOut.close();
 '''
@@ -153,31 +166,10 @@ def instrument(source: str) -> str:
     )
     source = replace_once(
         source,
-        "        if (nPhoton < 1 || nJet < 1 || nGenPart <= 0 || nGenJet <= 0)   continue;",
-        "        if (nPhoton < 1 || nJet < 1 || nGenPart <= 0 || nGenJet <= 0) continue;\n"
+        "        if (nPhoton < 1 || nJet < 1) continue;",
+        "        if (nPhoton < 1 || nJet < 1) continue;\n"
         "        ++cutCount[1]; cutWeighted[1] += weight_raw;",
         "object-availability counter",
-    )
-    source = replace_once(
-        source,
-        "        if (cstar.size() == 0) continue;",
-        "        if (cstar.size() == 0) continue;\n"
-        "        ++cutCount[2]; cutWeighted[2] += weight_raw;",
-        "resonance counter",
-    )
-    source = replace_once(
-        source,
-        "        if (cstarIdx < 0) continue;",
-        "        if (cstarIdx < 0) continue;\n"
-        "        ++cutCount[3]; cutWeighted[3] += weight_raw;",
-        "decay counter",
-    )
-    source = replace_once(
-        source,
-        "        if (best_deltaR_cJet > 0.2) continue;",
-        "        if (best_deltaR_cJet > 0.2) continue;\n"
-        "        ++cutCount[4]; cutWeighted[4] += weight_raw;",
-        "generator-match counter",
     )
     source = replace_once(
         source,
@@ -244,7 +236,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=DEFAULT_SIGNAL_BASE / "cutflow_report",
+        default=BASE,
     )
     parser.add_argument("--keep-work", action="store_true")
     parser.add_argument(
@@ -270,27 +262,33 @@ def discover_samples(args: argparse.Namespace) -> list[tuple[int, str, Path]]:
     return sorted(found, key=lambda item: (item[1], item[0]))
 
 
-def write_markdown(output_dir: Path, csv_files: list[Path]) -> None:
-    lines = [
-        "# Charge-inclusive c* signal cutflow",
-        "",
-        "Both c* -> c gamma and anti-c* -> anti-c gamma are included.",
-        "Efficiencies are cumulative relative to all generated events.",
-        "",
-    ]
-    for path in csv_files:
-        match = SAMPLE.search(path.stem)
-        title = match.group(0) if match else path.stem
-        lines += [f"## {title}", "", "| Selection | Events | Weighted yield | Raw efficiency (%) | Weighted efficiency (%) |", "|---|---:|---:|---:|---:|"]
-        with path.open(newline="") as handle:
-            for row in csv.DictReader(handle):
-                lines.append(
-                    f"| {row['stage']} | {row['events']} | {float(row['weighted_yield']):.6g} | "
-                    f"{float(row['cumulative_raw_percent']):.3f} | "
-                    f"{float(row['cumulative_weighted_percent']):.3f} |"
-                )
-        lines.append("")
-    (output_dir / "cutflow.md").write_text("\n".join(lines))
+def latex_escape(value: str) -> str:
+    return (value.replace("&", r"\&").replace("%", r"\%")
+            .replace("_", r"\_"))
+
+
+def write_latex(csv_path: Path, tex_path: Path, mass: int, coupling: str) -> None:
+    rows = []
+    with csv_path.open(newline="") as handle:
+        for row in csv.DictReader(handle):
+            rows.append(
+                f"{latex_escape(row['selection'])} & {int(row['events']):,} & "
+                f"{float(row['relative_efficiency_percent']):.2f} & "
+                f"{float(row['cumulative_efficiency_percent']):.2f} \\\\"
+            )
+    caption = (
+        rf"Offline signal cut-flow for the $M_{{c^*}}={mass}\,\mathrm{{GeV}}$, "
+        rf"{latex_escape(coupling)} benchmark. Efficiencies use unweighted event counts."
+    )
+    tex_path.write_text("\n".join([
+        r"\begin{table}[htbp]", r"  \centering", r"  \small",
+        rf"  \caption{{{caption}}}",
+        rf"  \label{{tab:signal-cutflow-m{mass}-{coupling}}}",
+        r"  \begin{tabular}{lrrr}", r"    \hline",
+        r"    Selection & Events & Step efficiency (\%) & Cumulative efficiency (\%) \\",
+        r"    \hline", *["    " + row for row in rows], r"    \hline",
+        r"  \end{tabular}", r"\end{table}", "",
+    ]))
 
 
 def main() -> int:
@@ -341,6 +339,7 @@ def main() -> int:
                     f"cd {shlex.quote(str(args.cmssw_dir))}",
                     'eval "$(scram runtime -sh)"',
                     f"cd {shlex.quote(str(sample_work))}",
+                    f"export CSTARTOGJ_SIGNAL_DIR={shlex.quote(str(BASE))}",
                     f"export LD_LIBRARY_PATH={shlex.quote(correction_lib)}:${{LD_LIBRARY_PATH:-}}",
                     f"exec {root_command}",
                 ]
@@ -358,11 +357,16 @@ def main() -> int:
                     f"ROOT failed for {sample} (exit {result.returncode}):\n"
                     + result.stderr[-3000:]
                 )
-            destination = args.output_dir / f"{sample}_cutflow.csv"
+            if len(samples) == 1:
+                destination = args.output_dir / "cutflow_signal.csv"
+                tex_path = args.output_dir / "cutflow_signal.tex"
+            else:
+                destination = args.output_dir / f"cutflow_signal_M{mass}_{coupling}.csv"
+                tex_path = args.output_dir / f"cutflow_signal_M{mass}_{coupling}.tex"
             shutil.copy2(produced, destination)
+            write_latex(destination, tex_path, mass, coupling)
             csv_files.append(destination)
-        write_markdown(args.output_dir, csv_files)
-        print(f"Wrote {len(csv_files)} cutflow CSV file(s) and Markdown table to {args.output_dir}")
+        print(f"Wrote {len(csv_files)} signal cutflow CSV/LaTeX pair(s) to {args.output_dir}")
     except (OSError, RuntimeError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
