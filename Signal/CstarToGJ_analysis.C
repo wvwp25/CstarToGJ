@@ -15,6 +15,7 @@
 #include <string>
 #include <algorithm>
 #include <random>
+#include <regex>
 #include <TVector2.h>
 #include <TLegend.h>
 #include <TLine.h>
@@ -36,7 +37,7 @@ void SetCMSStyle(){
     gStyle->SetTitleSize(0.048,"XY");
     gStyle->SetPadTickX(1);
     gStyle->SetPadTickY(1);
-    gStyle->SetPadTopMargin(0.08);
+    gStyle->SetPadTopMargin(0.09);
     gStyle->SetPadBottomMargin(0.12);
     gStyle->SetPadLeftMargin(0.12);
     gStyle->SetPadRightMargin(0.05);
@@ -47,20 +48,25 @@ void SetCMSStyle(){
 
 }//void SetCMSStyle()
 void CMS_label(double = 0.12, double = 0.93,
-        const char *text = "Private work (CMS simulation)",
+        const char * = "Private work (Simulation)",
         double lumi_fb = 41.8, double sqrts = 13.0)
 {
     TLatex latex;
     latex.SetNDC();
-    latex.SetTextSize(0.045);
-    latex.SetTextFont(52);  // italic for the private-work label
-    latex.DrawLatex(0.12, 0.93, text);
+    latex.SetTextAlign(11);
+    latex.SetTextFont(62);  // bold CMS label
+    latex.SetTextSize(0.052);
+    latex.DrawLatex(0.12, 0.94, "CMS");
+
+    latex.SetTextFont(52);  // italic qualifier
+    latex.SetTextSize(0.043);
+    latex.DrawLatex(0.215, 0.94, "Private work (Simulation)");
 
     latex.SetTextFont(42);  // regular font
     TString lumiText = Form("%.1f fb^{-1} (%g TeV)", lumi_fb, sqrts);
     latex.SetTextAlign(31);
-    latex.SetTextSize(0.045);
-    latex.DrawLatex(0.95, 0.93, lumiText);
+    latex.SetTextSize(0.043);
+    latex.DrawLatex(0.95, 0.94, lumiText);
 }//void CMS_label
 
 //}}}
@@ -99,10 +105,19 @@ void CstarToGJAnalysis::Loop(const char *outputFile, double crossSectionPb)
     const double xsec = crossSectionPb;
     const TString artifactDirectory = gSystem->DirName(outputFile);
     gSystem->mkdir(artifactDirectory, true);
-    const auto artifactPath = [&artifactDirectory](const char *fileName) {
+    // Include the sample hypothesis so PDFs remain unique when downloaded.
+    const std::string samplePath = std::string(outputFile) +
+                                   "/" + gSystem->WorkingDirectory();
+    std::smatch hypothesisMatch;
+    const std::regex hypothesisPattern("CstarToGJ_(M[0-9]+_f[0-9]+p[0-9]+)_");
+    const TString plotSuffix = std::regex_search(samplePath, hypothesisMatch, hypothesisPattern)
+        ? TString(("_" + hypothesisMatch[1].str()).c_str()) : TString("");
+    const auto artifactPath = [&artifactDirectory, &plotSuffix](const char *fileName) {
         TString path(artifactDirectory);
         if (!path.EndsWith("/")) path += "/";
-        path += fileName;
+        TString name(fileName);
+        if (name.EndsWith(".pdf")) name.Insert(name.Length() - 4, plotSuffix);
+        path += name;
         return path;
     };
 

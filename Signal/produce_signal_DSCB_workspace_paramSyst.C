@@ -22,6 +22,7 @@
 #include <cmath>
 #include <iostream>
 #include <map>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -87,7 +88,8 @@ void saveFitPlot(RooRealVar &x,
                  RooRealVar &alphaR,
                  RooRealVar &nR,
                  int signalMass,
-                 const TString &outputDirectory)
+                 const TString &outputDirectory,
+                 const TString &plotSuffix)
 {
     TCanvas canvas((std::string("c_fit_") + spec.histName).c_str(),
                    Form("DSCB Fit %s", spec.label), 900, 700);
@@ -97,7 +99,7 @@ void saveFitPlot(RooRealVar &x,
     canvas.SetLeftMargin(0.12);
     canvas.SetRightMargin(0.05);
     canvas.SetBottomMargin(0.12);
-    canvas.SetTopMargin(0.08);
+    canvas.SetTopMargin(0.09);
 
     // Use the largest symmetric interval around the tested mass that remains
     // inside the fit range and consists entirely of 30 GeV bins.
@@ -169,18 +171,23 @@ void saveFitPlot(RooRealVar &x,
 
     const TString plotName = gSystem->ConcatFileName(
         outputDirectory,
-        (std::string("DSCB_fit_paramSyst_") + spec.histName + ".pdf").c_str());
+        (std::string("DSCB_fit_paramSyst_") + spec.histName + plotSuffix.Data() + ".pdf").c_str());
         {
             gPad->Update();
             if (auto *statsBox = gPad->GetPrimitive("stats")) statsBox->Delete();
             TLatex privateWorkLabel;
             privateWorkLabel.SetNDC();
+            privateWorkLabel.SetTextAlign(11);
+            privateWorkLabel.SetTextFont(62);
+            privateWorkLabel.SetTextSize(0.052);
+            privateWorkLabel.DrawLatex(0.12, 0.94, "CMS");
             privateWorkLabel.SetTextFont(52);
-            privateWorkLabel.SetTextSize(0.045);
-            privateWorkLabel.DrawLatex(0.12, 0.93, "Private work (CMS simulation)");
+            privateWorkLabel.SetTextSize(0.043);
+            privateWorkLabel.DrawLatex(0.215, 0.94, "Private work (Simulation)");
             privateWorkLabel.SetTextFont(42);
             privateWorkLabel.SetTextAlign(31);
-            privateWorkLabel.DrawLatex(0.95, 0.93, "41.8 fb^{-1} (13TeV)");
+            privateWorkLabel.SetTextSize(0.043);
+            privateWorkLabel.DrawLatex(0.95, 0.94, "41.8 fb^{-1} (13 TeV)");
         }
     canvas.SaveAs(plotName);
     delete frame;
@@ -192,7 +199,8 @@ FitParams fitTemplate(TFile &inputFile,
                       double xminFit,
                       double xmaxFit,
                       int signalMass,
-                      const TString &outputDirectory)
+                      const TString &outputDirectory,
+                      const TString &plotSuffix)
 {
     FitParams result;
 
@@ -245,7 +253,7 @@ FitParams fitTemplate(TFile &inputFile,
     saveFitPlot(x, data, dscb, spec, xminFit, xmaxFit,
                 mean, sigmaL, sigmaR, alphaL, nL, alphaR, nR,
                 signalMass,
-                outputDirectory);
+                outputDirectory, plotSuffix);
 
     delete fitResult;
 
@@ -340,6 +348,14 @@ void produce_signal_DSCB_workspace_paramSyst(
     const TString outputDirectory = gSystem->DirName(outputName);
     gSystem->mkdir(outputDirectory, true);
 
+    // Prefer the input sample path; also support relative paths within a sample.
+    const std::string samplePath = std::string(inputName) + "/" + outputName +
+                                   "/" + gSystem->WorkingDirectory();
+    std::smatch hypothesisMatch;
+    const std::regex hypothesisPattern("CstarToGJ_(M[0-9]+_f[0-9]+p[0-9]+)_");
+    const TString plotSuffix = std::regex_search(samplePath, hypothesisMatch, hypothesisPattern)
+        ? TString(("_" + hypothesisMatch[1].str()).c_str()) : TString("");
+
     if (xMin >= xMax || xminFit >= xmaxFit || xminFit < xMin || xmaxFit > xMax ||
         signalMass <= xminFit || signalMass >= xmaxFit) {
         std::cerr << "ERROR: invalid observable or fit range" << std::endl;
@@ -369,7 +385,7 @@ void produce_signal_DSCB_workspace_paramSyst(
     bool allOk = true;
     for (const TemplateSpec &spec : templates) {
         FitParams fit = fitTemplate(
-            inputFile, x, spec, xminFit, xmaxFit, signalMass, outputDirectory);
+            inputFile, x, spec, xminFit, xmaxFit, signalMass, outputDirectory, plotSuffix);
         params[spec.histName] = fit;
         allOk = allOk && (fit.status == 0) && (fit.yield > 0.0);
     }
