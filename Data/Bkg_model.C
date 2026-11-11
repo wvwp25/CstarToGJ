@@ -65,16 +65,20 @@ bool inSidebands(double mass, double fitMin, double fitMax) {
 void drawPrivateLabel(double luminosityFb) {
   TLatex label;
   label.SetNDC();
+  label.SetTextAlign(11);
+  label.SetTextFont(62);
+  // Compensate for the 70%-height top pad so these match sizes 0.052 and
+  // 0.043, respectively, on a 900x700 single-pad canvas.
+  label.SetTextSize(0.058);
+  label.DrawLatex(0.12, 0.90, "CMS");
   label.SetTextFont(52);
-  // The label is drawn in the 70%-height top pad.  A size of 0.050 there
-  // matches 0.045 on the 900x700 Brazil canvas.
-  label.SetTextSize(0.050);
-  label.DrawLatex(0.12, 0.90, "Private work (CMS data)");
+  label.SetTextSize(0.048);
+  label.DrawLatex(0.215, 0.90, "Private work (Data)");
   label.SetTextFont(42);
   label.SetTextAlign(31);
-  label.SetTextSize(0.050);
+  label.SetTextSize(0.048);
   label.DrawLatex(0.95, 0.90,
-                  Form("%.1f fb^{-1} (13TeV)", luminosityFb));
+                  Form("%.1f fb^{-1} (13 TeV)", luminosityFb));
 }
 
 }  // namespace

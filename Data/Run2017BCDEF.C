@@ -134,7 +134,7 @@ void Run2017BCDEF::Loop()
             TLorentzVector j_p4;
             j_p4.SetPtEtaPhiM(Jet_pt[i], Jet_eta[i], Jet_phi[i], Jet_mass[i]);
 
-            if (g_p4.DeltaR(j_p4) <= 1.1) continue;
+            if (g_p4.DeltaR(j_p4) <= 0.4) continue;
             goodJets.push_back(i);
         }
 

@@ -94,7 +94,7 @@ void make_Run2017BCDEF_BG(
       TLorentzVector jetP4;
       jetP4.SetPtEtaPhiM(data.Jet_pt[jet], data.Jet_eta[jet],
                          data.Jet_phi[jet], data.Jet_mass[jet]);
-      if (photonP4.DeltaR(jetP4) <= 1.1) continue;
+      if (photonP4.DeltaR(jetP4) <= 0.4) continue;
 
       if (data.Jet_pt[jet] > leadingJetPt) {
         jetIndex = jet;
