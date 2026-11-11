@@ -97,7 +97,7 @@ void plotOneCoupling(const TString &baseDir, const TString &outputDir,
     canvas.SetLeftMargin(0.16);
     canvas.SetRightMargin(0.04);
     canvas.SetBottomMargin(0.12);
-    canvas.SetTopMargin(0.08);
+    canvas.SetTopMargin(0.09);
     canvas.SetTicks(1, 1);
 
     TH1F frame("frame_" + coupling, "", 100, xMin, xMax);
@@ -179,22 +179,24 @@ void plotOneCoupling(const TString &baseDir, const TString &outputDir,
     TLatex label;
     label.SetNDC();
     label.SetTextAlign(31);
-    label.SetTextSize(0.045);
+    label.SetTextSize(0.043);
     label.SetTextFont(42);
-    label.DrawLatex(0.96, 0.93, "41.8 fb^{-1} (13TeV)");
+    label.DrawLatex(0.96, 0.94, "41.8 fb^{-1} (13 TeV)");
     label.DrawLatex(0.30, 0.84, "f = " + couplingLabel);
-    label.SetTextAlign(13);
 
     gSystem->mkdir(outputDir, true);
     const TString stem = outputDir + "/signal_shapes_f" + coupling
                        + outputSuffix;
     TLatex privateWorkLabel;
     privateWorkLabel.SetNDC();
-    privateWorkLabel.SetTextAlign(13);
+    privateWorkLabel.SetTextAlign(11);
+    privateWorkLabel.SetTextFont(62);
+    privateWorkLabel.SetTextSize(0.052);
+    privateWorkLabel.DrawLatex(0.16, 0.94, "CMS");
     privateWorkLabel.SetTextFont(52);
-    privateWorkLabel.SetTextSize(0.045);
-    privateWorkLabel.DrawLatex(0.16, 0.965,
-                               "Private work (CMS simulation)");
+    privateWorkLabel.SetTextSize(0.043);
+    privateWorkLabel.DrawLatex(0.255, 0.94,
+                               "Private work (Simulation)");
 
     canvas.SaveAs(stem + ".pdf");
     std::cout << "Wrote " << stem << ".pdf (" << graphs.size()
