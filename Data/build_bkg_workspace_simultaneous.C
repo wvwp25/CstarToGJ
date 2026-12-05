@@ -29,7 +29,9 @@ const std::vector<MassRange> kMassRanges = {
     {1800, 1150.0, 2300.0}, {2000, 1300.0, 2500.0},
     {2200, 1450.0, 2700.0}, {2400, 1600.0, 2900.0},
     {2600, 1750.0, 3000.0}, {2800, 1900.0, 3300.0},
-    {3000, 2050.0, 3500.0},
+    {3000, 2050.0, 3500.0}, {3200, 2200.0, 3700.0},
+    {3400, 2350.0, 3900.0}, {3600, 2500.0, 4100.0},
+    {3800, 2650.0, 4300.0}, {4000, 2800.0, 4500.0},
 };
 
 bool buildOne(const MassRange &range) {
@@ -52,6 +54,12 @@ bool buildOne(const MassRange &range) {
   if (storedMass && storedMass->GetVal() != range.mass) {
     std::cerr << inputName << " stores signal_mass=" << storedMass->GetVal()
               << ", expected " << range.mass << std::endl;
+    return false;
+  }
+  if (range.xmin < histogram->GetXaxis()->GetXmin() ||
+      range.xmax > histogram->GetXaxis()->GetXmax()) {
+    std::cerr << inputName << " does not cover the observable range for M"
+              << range.mass << ". Rebuild the data histogram and fit." << std::endl;
     return false;
   }
 
