@@ -41,12 +41,11 @@ void make_Run2017BCDEF_BG(
 
   Run2017BCDEF data(events);
 
-  // 1000 bins over 0--4 TeV gives 4 GeV bins and retains the event-by-event
-  // distribution needed for the upper sideband of the M3000 hypothesis.
+  // Keep 4 GeV bins and retain the upper sideband of the M4000 hypothesis.
   TH1F massHistogram(
       "hM",
       "Invariant Mass #gamma + Jet;m_{#gamma+jet} [GeV];Events",
-      1000, 0.0, 4000.0);
+      1250, 0.0, 5000.0);
   massHistogram.Sumw2();
 
   const Long64_t entries = data.fChain->GetEntries();
