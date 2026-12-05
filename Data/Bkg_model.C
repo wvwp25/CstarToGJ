@@ -18,6 +18,7 @@
 #include "TLatex.h"
 #include "TROOT.h"
 #include "TStyle.h"
+#include "TSystem.h"
 #include "Math/MinimizerOptions.h"
 #include "RooAbsReal.h"
 #include "RooRealVar.h"
@@ -100,9 +101,7 @@ void Bkg_model(int signalMass = 1000,
   }
 
   const double luminosityFb = 41.8;  // Keep current input convention.
-  // Use one consistent 4 TeV display range for every mass hypothesis.  This
-  // changes only the displayed/extrapolated range; the fit remains limited by
-  // fitMax.
+  // Display through at least 4 TeV and include the full fit range.
   const double plotMax = std::max(fitMax, 4000.0);
 
   const TString signalFileName = Form(
@@ -170,6 +169,13 @@ void Bkg_model(int signalMass = 1000,
   TH1 *inputHistogram = dynamic_cast<TH1 *>(input.Get("hM"));
   if (!inputHistogram) {
     Error("Bkg_model", "%s does not contain hM", inputName.Data());
+    return;
+  }
+  if (fitMin < inputHistogram->GetXaxis()->GetXmin() ||
+      fitMax > inputHistogram->GetXaxis()->GetXmax()) {
+    Error("Bkg_model", "%s does not cover [%.1f, %.1f]. Run runData.sh -make.",
+          inputName.Data(), fitMin, fitMax);
+    gSystem->Exit(1);
     return;
   }
 
@@ -352,9 +358,7 @@ void Bkg_model(int signalMass = 1000,
   residualPad.Draw();
 
   topPad.cd();
-  // Draw an explicit frame because the input histogram currently ends at
-  // 3 TeV; SetRangeUser cannot extend a histogram beyond its native axis.
-  // The frame lets every fit curve be shown through 4 TeV.
+  // Use the display range independently of the fit range.
   const double yMinimum = 0.3;
   const double yMaximum = std::max(10.0, 1.8 * displayData->GetMaximum());
   TH1 *frame = topPad.DrawFrame(fitMin, yMinimum, plotMax, yMaximum);
