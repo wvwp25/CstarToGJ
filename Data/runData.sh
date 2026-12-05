@@ -6,7 +6,7 @@ data_dir="/eos/user/h/hsiaoche/Data"
 cmssw_dir="/eos/user/h/hsiaoche/CMSSW_13_3_0"
 input_name="SinglePhoton_Run2017BCDEF-UL2017_MiniAODv2_NanoAODv9-v1_NANOAOD.root"
 build_dir="$data_dir/.rootbuild"
-masses=(1000 1200 1400 1600 1800 2000 2200 2400 2600 2800 3000)
+masses=(1000 1200 1400 1600 1800 2000 2200 2400 2600 2800 3000 3200 3400 3600 3800 4000)
 plot_format="pdf"
 
 usage() {
@@ -72,13 +72,20 @@ make_histogram() {
 
 fit_mass() {
     local mass="$1"
+    local fit_min=700.0 fit_max=3500.0
+    if (( mass > 3000 )); then
+        local ranges="$script_dir/../Signal/fit_ranges.csv"
+        [[ -r "$ranges" ]] || die "Cannot read fit ranges: $ranges"
+        read -r fit_min fit_max < <(awk -F, -v mass="$mass" '$1 == mass { print $4, $5; exit }' "$ranges") ||
+            die "Missing background fit range for M$mass"
+    fi
     [[ -f "$data_dir/Run2017BCDEF_BG.root" ]] || \
         die "Missing $data_dir/Run2017BCDEF_BG.root; run $0 -make first"
     [[ -f "/eos/user/h/hsiaoche/Signal/CstarToGJ_M${mass}_f1p0_13TeV_NANOAOD/signal_DSCB_workspace_paramSyst.root" ]] || \
         die "Missing f1p0 signal workspace for M$mass"
     echo "===== Fitting the M$mass background ====="
     root_macro \
-        "$script_dir/Bkg_model.C+($mass,700.0,3500.0,\"$plot_format\")"
+        "$script_dir/Bkg_model.C+($mass,$fit_min,$fit_max,\"$plot_format\")"
     [[ -f "$data_dir/Run2017BCDEF_BG_M${mass}.root" ]] || \
         die "The fit macro did not create Run2017BCDEF_BG_M${mass}.root"
 }
